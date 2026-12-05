@@ -222,6 +222,14 @@ internal static class Program
         order.Clear();
         Check(Sample(true).Eligible, "All pointer checks passing permits hover");
         Check(order.SequenceEqual(new[] { "buttons", "bounds", "exposure" }), "Eligible sample reads each input once");
+
+        Check(HoverInput.CanCoverPointer(0, null), "Ordinary window above the clock blocks hovering");
+        Check(HoverInput.CanCoverPointer(0x00000020, null), "Non-layered transparent style still blocks hovering");
+        Check(HoverInput.CanCoverPointer(0x00080000, null), "Per-pixel layered window with unknown alpha blocks hovering");
+        Check(HoverInput.CanCoverPointer(0x00080000, 255), "Opaque layered window blocks hovering");
+        Check(!HoverInput.CanCoverPointer(0x00080000 | 0x00000020, null), "Click-through overlay does not block hovering");
+        Check(!HoverInput.CanCoverPointer(0x00080000 | 0x00000020 | 0x00000008, 255), "Topmost click-through overlay does not block hovering");
+        Check(!HoverInput.CanCoverPointer(0x00080000, 0), "Fully transparent layered window does not block hovering");
     }
 
     private static void TestHoverDebugRotation()

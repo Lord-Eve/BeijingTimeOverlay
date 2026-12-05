@@ -31,6 +31,7 @@ internal sealed class ClockForm : Form
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpShowWindow = 0x0040;
     private const int GwlpHwndParent = -8;
+    private const int GwlExStyle = -20;
     private const uint EventSystemForeground = 0x0003;
     private const uint WinEventOutOfContext = 0x0000;
     private const uint MonitorDefaultToNearest = 0x00000002;
@@ -1285,6 +1286,9 @@ internal sealed class ClockForm : Form
             if (!IsWindowVisible(window) || IsIconic(window) ||
                 (DwmGetWindowAttribute(window, 14, out var cloaked, sizeof(int)) == 0 && cloaked != 0) ||
                 !GetWindowRect(window, out var bounds)) continue;
+            // Click-through overlays (GPU/recording overlays, screen dimmers)
+            // stay visible above the taskbar while drawing nothing over it.
+            if (!HoverInput.CanCoverPointer(GetExtendedStyle(window), ReadLayeredAlpha(window))) continue;
             if (cursor.X >= bounds.Left && cursor.X < bounds.Right && cursor.Y >= bounds.Top && cursor.Y < bounds.Bottom)
             {
                 if (_hoverDebug.Enabled) _hoverDebugBlocker = window;
@@ -1294,8 +1298,24 @@ internal sealed class ClockForm : Form
         return true;
     }
 
+    private static long GetExtendedStyle(IntPtr window) =>
+        IntPtr.Size == 8 ? GetWindowLongPtr64(window, GwlExStyle).ToInt64() : GetWindowLong32(window, GwlExStyle);
+
+    private static byte? ReadLayeredAlpha(IntPtr window)
+    {
+        // Windows drawn with UpdateLayeredWindow report no attributes; treat
+        // their alpha as unknown rather than transparent.
+        return GetLayeredWindowAttributes(window, out _, out var alpha, out var flags) && (flags & LwaAlpha) != 0
+            ? alpha
+            : null;
+    }
+
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out NativePoint point);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetLayeredWindowAttributes(IntPtr window, out uint colorKey, out byte alpha, out uint flags);
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int virtualKey);
@@ -1413,6 +1433,12 @@ internal sealed class ClockForm : Form
 
     [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
     private static extern int SetWindowLong32(IntPtr handle, int index, int value);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    private static extern IntPtr GetWindowLongPtr64(IntPtr handle, int index);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowLong32(IntPtr handle, int index);
 
     private delegate void WinEventDelegate(
         IntPtr hook,
