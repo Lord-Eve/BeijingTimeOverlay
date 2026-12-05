@@ -27,6 +27,18 @@ internal static class HoverInput
         if (!contains(point)) return new(cursor, true, false, null);
         return new(cursor, true, true, isExposed(point));
     }
+
+    // Decides whether a visible window above the clock hides it from the
+    // pointer. Layered click-through windows never receive the mouse, and a
+    // layered window at zero alpha draws nothing, so neither blocks hovering.
+    public static bool CanCoverPointer(long extendedStyle, byte? layeredAlpha)
+    {
+        const long layered = 0x00080000;
+        const long transparent = 0x00000020;
+        if ((extendedStyle & layered) == 0) return true;
+        if ((extendedStyle & transparent) != 0) return false;
+        return layeredAlpha != 0;
+    }
 }
 
 internal readonly record struct HoverPointerState(Point? Cursor, bool? MouseButtonsReleased, bool? InsideBounds, bool? Exposed)
