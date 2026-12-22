@@ -1,5 +1,3 @@
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Diagnostics;
 using System.Globalization;
@@ -22,7 +20,7 @@ internal sealed class ClockForm : Form
     private const int WsExToolWindow = 0x00000080;
     private const int WsExNoActivate = 0x08000000;
     private const int WmNcHitTest = 0x0084;
-    private const int WmShowClock = Program.ShowClockMessage;
+    private const int WmOpenSettingsMenu = Program.OpenSettingsMenuMessage;
     private const int HtTransparent = -1;
     private const int WmNcLButtonDown = 0x00A1;
     private const int HtCaption = 2;
@@ -90,8 +88,6 @@ internal sealed class ClockForm : Form
     private readonly WinEventDelegate _foregroundChangedCallback;
     private IntPtr _foregroundHook;
     private IntPtr _frameworkOwner;
-    private readonly NotifyIcon _notifyIcon;
-    private readonly Icon _trayIcon;
     private readonly ContextMenuStrip _menu;
     private ToolStripMenuItem _topMostItem = null!;
     private ToolStripMenuItem _clickThroughItem = null!;
@@ -112,10 +108,6 @@ internal sealed class ClockForm : Form
     private bool _clickThrough;
     private bool _hiddenByFullscreen;
     private bool _hiddenByUser;
-
-    public ClockForm() : this(SettingsStore.Load(), SettingsStore.Save)
-    {
-    }
 
     internal ClockForm(OverlaySettings settings, Action<OverlaySettings> persistSettings,
         Func<Point?>? readCursorPosition = null)
@@ -157,16 +149,6 @@ internal sealed class ClockForm : Form
 
         _menu = BuildMenu();
         ContextMenuStrip = _menu;
-
-        _trayIcon = CreateTrayIcon();
-        _notifyIcon = new NotifyIcon
-        {
-            Icon = _trayIcon,
-            Text = "北京时间",
-            Visible = true,
-            ContextMenuStrip = _menu,
-        };
-        _notifyIcon.DoubleClick += (_, _) => ToggleVisibility();
 
         // The display changes once per second; keep the fallback z-order check
         // at the same cadence instead of waking the UI thread four times per second.
@@ -357,13 +339,11 @@ internal sealed class ClockForm : Form
             return;
         }
 
-        if (message.Msg == WmShowClock)
+        if (message.Msg == WmOpenSettingsMenu)
         {
-            _hiddenByUser = false;
-            Show();
-            EnsureWindowGeometry();
-            TopMost = _settings.TopMost;
-            KeepAboveTaskbar();
+            // The launching process waits for this message, so reply first.
+            // Queued callbacks also survive a window recreation.
+            BeginInvoke((Action)OpenSettingsMenu);
             return;
         }
 
@@ -473,6 +453,25 @@ internal sealed class ClockForm : Form
         menu.Items.Add(exitItem);
 
         return menu;
+    }
+
+    private void OpenSettingsMenu()
+    {
+        if (_allowClose || _isDisposed)
+        {
+            return;
+        }
+
+        if (_menu.Visible)
+        {
+            _menu.Close();
+        }
+
+        // WinForms only dismisses a menu on an outside click if this thread
+        // owned the active window when it opened. This also works while the
+        // clock is hidden; the launching process grants the permission.
+        SetForegroundWindow(Handle);
+        _menu.Show(Cursor.Position);
     }
 
     private void UpdateClock()
@@ -629,7 +628,7 @@ internal sealed class ClockForm : Form
         Hide();
         if (_hiddenByUser || _hiddenByFullscreen)
         {
-            // Keep a hidden window so a second launch can still find and wake it.
+            // Keep a hidden window so a second launch can still open the menu.
             CreateHandle();
             return;
         }
@@ -1100,7 +1099,7 @@ internal sealed class ClockForm : Form
         _pacificHoverItem.Checked = _settings.ShowPacificTimeOnHover;
         _pacificHoverItem.Enabled = _pacificTimeZone is not null;
         _pacificHoverItem.ToolTipText = _pacificTimeZone is null ? "系统缺少太平洋时区数据" : "停留约 300 毫秒预览，移开收起";
-        _startupItem.Checked = _settings.StartWithWindows || StartupManager.IsEnabled();
+        _startupItem.Checked = StartupManager.IsEnabled();
     }
 
     private void SaveSettings()
@@ -1171,9 +1170,6 @@ internal sealed class ClockForm : Form
         _hoverTimer.Stop();
         _hoverTimer.Dispose();
         _pacificCard?.Dispose();
-        _notifyIcon.Visible = false;
-        _notifyIcon.Dispose();
-        _trayIcon.Dispose();
         _menu.Dispose();
         _clockFont.Dispose();
     }
@@ -1323,38 +1319,6 @@ internal sealed class ClockForm : Form
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
-    private static Icon CreateTrayIcon()
-    {
-        using var bitmap = new Bitmap(16, 16, PixelFormat.Format32bppArgb);
-        using var graphics = Graphics.FromImage(bitmap);
-        graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        graphics.Clear(Color.Transparent);
-
-        using var faceBrush = new SolidBrush(Color.FromArgb(28, 76, 108));
-        using var facePen = new Pen(Color.FromArgb(123, 214, 255), 1.2f);
-        using var handPen = new Pen(Color.White, 1.25f)
-        {
-            StartCap = LineCap.Round,
-            EndCap = LineCap.Round,
-        };
-
-        graphics.FillEllipse(faceBrush, 2f, 2f, 12f, 12f);
-        graphics.DrawEllipse(facePen, 2f, 2f, 12f, 12f);
-        graphics.DrawLine(handPen, 8f, 8f, 8f, 4.8f);
-        graphics.DrawLine(handPen, 8f, 8f, 10.8f, 9.5f);
-
-        var iconHandle = bitmap.GetHicon();
-        try
-        {
-            using var sourceIcon = Icon.FromHandle(iconHandle);
-            return (Icon)sourceIcon.Clone();
-        }
-        finally
-        {
-            DestroyIcon(iconHandle);
-        }
-    }
-
     private static TimeZoneInfo FindBeijingTimeZone()
     {
         try
@@ -1386,7 +1350,7 @@ internal sealed class ClockForm : Form
     private static extern IntPtr SendMessage(IntPtr hWnd, int message, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll")]
-    private static extern bool DestroyIcon(IntPtr handle);
+    private static extern bool SetForegroundWindow(IntPtr window);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();

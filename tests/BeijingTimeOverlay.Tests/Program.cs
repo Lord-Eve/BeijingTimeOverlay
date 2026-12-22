@@ -28,6 +28,7 @@ internal static class Program
             TestHoverDebugGate();
             TestHoverPointerSampling();
             TestHoverDebugRotation();
+            TestStartupRegistration();
 
             Console.WriteLine($"PASS: {_assertions} assertions; live-ui={liveUi}");
             return 0;
@@ -270,6 +271,20 @@ internal static class Program
             File.Delete(backup);
             Directory.Delete(directory);
         }
+    }
+
+    private static void TestStartupRegistration()
+    {
+        const string command = "\"C:\\Apps\\Clock App\\BeijingTimeOverlay.exe\"";
+        Check(StartupManager.ShouldRegister(false, null, _ => false), "First run turns startup on");
+        Check(!StartupManager.ShouldRegister(true, null, _ => false), "Turning startup off is respected");
+        Check(!StartupManager.ShouldRegister(false, command,
+            path => path == @"C:\Apps\Clock App\BeijingTimeOverlay.exe"), "Existing startup entry is kept");
+        Check(!StartupManager.ShouldRegister(true, command + " --flag",
+            path => path == @"C:\Apps\Clock App\BeijingTimeOverlay.exe"), "Arguments are not part of the program path");
+        Check(StartupManager.ShouldRegister(true, command, _ => false), "Entry for a moved program is repointed");
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<OverlaySettings>("{\"StartWithWindows\":false}")!;
+        Check(!legacy.StartupConfigured, "Existing settings get startup turned on once");
     }
 
     private static void TestPositions()
@@ -648,6 +663,22 @@ internal static class Program
         clock.UpdatePacificHover(true, 3400);
         Check(!card.Visible, "Menu blocks preview from reappearing");
         menu.Close();
+        // A second launch posts this message; it must open the menu without
+        // changing whether the clock itself is shown.
+        SendMessage(clock.Handle, 0x8001, IntPtr.Zero, IntPtr.Zero);
+        Pump(50);
+        Check(menu.Visible && clock.Visible, "Second launch opens the settings menu");
+        SendMessage(clock.Handle, 0x8001, IntPtr.Zero, IntPtr.Zero);
+        Pump(50);
+        Check(menu.Visible, "Repeated launch keeps the settings menu open");
+        menu.Close();
+        Call(clock, "ToggleVisibility");
+        SendMessage(clock.Handle, 0x8001, IntPtr.Zero, IntPtr.Zero);
+        Pump(50);
+        Check(menu.Visible && !clock.Visible, "Settings menu opens while the clock is hidden");
+        menu.Close();
+        Call(clock, "ToggleVisibility");
+        Pump(350);
         foreach (var flag in new[] { "_hiddenByFullscreen", "_hiddenByUser" })
         {
             var field = typeof(ClockForm).GetField(flag, BindingFlags.Instance | BindingFlags.NonPublic)!;

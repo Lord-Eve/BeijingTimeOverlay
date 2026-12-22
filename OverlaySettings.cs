@@ -26,6 +26,10 @@ internal sealed class OverlaySettings
     public bool ShowPacificTimeOnHover { get; set; } = true;
 
     public bool StartWithWindows { get; set; }
+
+    // Set once startup has been turned on by default, so that turning it off
+    // from the menu is respected afterwards.
+    public bool StartupConfigured { get; set; }
 }
 
 internal static class SettingsStore
@@ -81,7 +85,7 @@ internal static class SettingsStore
         }
         catch (IOException)
         {
-            // Losing a preference should not crash a tray utility.
+            // Losing a preference should not crash a background utility.
         }
         catch (UnauthorizedAccessException)
         {
