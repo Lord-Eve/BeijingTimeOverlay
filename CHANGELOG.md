@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-21
+
 ### 变更
 
 - 改为后台常驻程序，不再显示托盘图标：浮窗运行时再次双击 exe，会在鼠标位置打开设置菜单，可调整各项开关或退出；右键浮窗仍可打开同一菜单。再次双击不再自动显示已隐藏的浮窗，需要在菜单中选择“显示 / 隐藏”。
@@ -120,7 +122,8 @@
 
 - GitHub Release 提供 Windows x64 自包含单文件 ZIP 和 SHA-256 校验文件，无需另装 .NET 8。
 
-[Unreleased]: https://github.com/Lord-Eve/BeijingTimeOverlay/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/Lord-Eve/BeijingTimeOverlay/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/Lord-Eve/BeijingTimeOverlay/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Lord-Eve/BeijingTimeOverlay/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/Lord-Eve/BeijingTimeOverlay/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Lord-Eve/BeijingTimeOverlay/compare/v1.1.4...v1.2.0
