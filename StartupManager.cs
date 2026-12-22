@@ -68,6 +68,8 @@ internal static class StartupManager
         }
 
         settings.StartWithWindows = enabled;
+        // The user has chosen, even if the default could not be applied before.
+        settings.StartupConfigured = true;
         return true;
     }
 

@@ -14,6 +14,10 @@ internal static class Properties
     private const int MinDpi = 96;
     private const int MaxDpi = 480;
 
+    // A settings.json that exists but is damaged.
+    private static readonly string UnreadableSettings =
+        Path.Combine(AppContext.BaseDirectory, "property-unreadable-" + Guid.NewGuid().ToString("N") + ".json");
+
     private static int _seed = 20261222;
     private static int _cases = 5000;
 
@@ -37,7 +41,16 @@ internal static class Properties
         ForAll("[1.3.0] Diagnostics keep every transition and a one-second heartbeat", GateKeepsTransitions);
         ForAll("[1.3.0] Log rotation is bounded and keeps the newest whole records", RotationKeepsNewestRecords, 300);
         ForAll("[1.0.0] Beijing time is UTC+8 and Pacific text matches its offset", TimesMatchOffsets);
-        ForAll("[Unreleased] Starting the program respects the startup choice", StartupChoiceIsRespected);
+        File.WriteAllText(UnreadableSettings, "{");
+        try
+        {
+            ForAll("[Unreleased] Starting the program respects the startup choice", StartupChoiceIsRespected);
+        }
+        finally
+        {
+            File.Delete(UnreadableSettings);
+        }
+        UnreadableSettingsAreNotAFirstRun();
         ForAll("[1.0.0] Settings survive saving, and damaged files never stop the clock", SettingsAreRobust, 1000);
     }
 
@@ -378,8 +391,8 @@ internal static class Properties
         return actual == expected ? null : $"{utc:O} gave {actual}, expected {expected}";
     }
 
-    // Any mix of launching, moving the exe, toggling the menu item and other
-    // programs removing the entry, with a registry and settings that work.
+    // Any mix of launching, moving the exe, using the menu item, other programs
+    // removing the entry, a read-only registry and unreadable settings.
     private static string? StartupChoiceIsRespected(Random random)
     {
         var world = new StartupWorld(random.Next(2) == 0);
@@ -387,28 +400,62 @@ internal static class Properties
         {
             var before = world.Command;
             var valid = before is not null && world.Files.Contains(world.CommandPath!);
-            switch (random.Next(5))
+            world.RegistryWritable = random.Next(5) > 0;
+            switch (random.Next(6))
             {
                 case 0 or 1:
                     world.Launch();
                     if (world.UserTurnedOff && world.Command is not null) return $"{world.Log}: startup came back after being turned off";
                     if (valid && world.Command != before) return $"{world.Log}: a working entry was changed";
+                    if (!world.RegistryWritable) break;
                     if (world.Command is not null && !world.Files.Contains(world.CommandPath!)) return $"{world.Log}: the entry still points nowhere";
+                    if (world.Command is null && !world.UserTurnedOff && !world.SettingsLost) return $"{world.Log}: startup was not turned on by default";
                     break;
                 case 2:
                     world.MoveExe(random.Next(4));
                     break;
-                case 3 when world.Settings.StartupConfigured:
-                    // The menu only exists while the program runs, after its first launch.
-                    world.Toggle();
-                    if (world.Command is null == before is null) return $"{world.Log}: the menu item did nothing";
+                case 3 when world.Launched:
+                    if (world.Toggle() && world.Command is null == before is null) return $"{world.Log}: the menu item did nothing";
                     break;
                 case 4:
                     world.RemoveEntry();
                     break;
+                case 5 when random.Next(3) == 0:
+                    world.LoseSettings(UnreadableSettings);
+                    break;
             }
         }
         return null;
+    }
+
+    private static void UnreadableSettingsAreNotAFirstRun()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "property-startup-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            Program.Check(!SettingsStore.Load(path).StartupConfigured, "[Unreleased] No settings file means a first run");
+            foreach (var content in new[] { "", "{", "null", "[]", "{\"TopMost\":1}" })
+            {
+                File.WriteAllText(path, content);
+                Program.Check(SettingsStore.Load(path).StartupConfigured, $"[Unreleased] Damaged settings '{content}' are not a first run");
+            }
+
+            SettingsStore.Save(new OverlaySettings { StartupConfigured = true }, path);
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Program.Check(SettingsStore.Load(path).StartupConfigured, "[Unreleased] Locked settings are not a first run");
+            }
+
+            File.WriteAllText(path, "{\"RightOffsetDip\":1e999,\"BottomOffsetDip\":-1e999,\"TopMost\":false}");
+            var settings = SettingsStore.Load(path);
+            Program.Check(settings is { RightOffsetDip: null, BottomOffsetDip: null, TopMost: false },
+                "[Unreleased] Infinite offsets are dropped without losing other settings");
+            SettingsStore.Save(settings, path);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     private static string? SettingsAreRobust(Random random)
@@ -453,16 +500,9 @@ internal static class Properties
                 }
             }
             File.WriteAllBytes(path, bytes.ToArray());
-            OverlaySettings? loaded = null;
             try
             {
-                loaded = SettingsStore.Load(path);
-                SettingsStore.Save(loaded, path);
-            }
-            catch (ArgumentException) when (loaded is not null &&
-                (double.IsInfinity(loaded.RightOffsetDip ?? 0) || double.IsInfinity(loaded.BottomOffsetDip ?? 0)))
-            {
-                // Known and listed in Counterexamples.cs; remove once fixed.
+                SettingsStore.Save(SettingsStore.Load(path), path);
             }
             catch (Exception exception)
             {
@@ -533,7 +573,9 @@ internal sealed class StartupWorld
     public HashSet<string> Files { get; } = new();
     public string? Command { get; private set; }
     public string? CommandPath => Command?.Trim('"');
-    public OverlaySettings Settings { get; set; } = new();
+    public OverlaySettings Settings { get; private set; } = new();
+    public bool SettingsLost { get; private set; }
+    public bool Launched { get; private set; }
     public bool UserTurnedOff { get; private set; }
     public bool RegistryWritable { get; set; } = true;
     public string Log { get; private set; } = "start";
@@ -541,7 +583,8 @@ internal sealed class StartupWorld
     public void Launch()
     {
         StartupManager.EnsureRegistered(Settings, () => Command, Write, Files.Contains);
-        Log += $", launch -> {Command ?? "off"}";
+        Launched = true;
+        Log += $", launch{(RegistryWritable ? "" : " (read-only registry)")} -> {Command ?? "off"}";
     }
 
     public bool Toggle()
@@ -558,6 +601,13 @@ internal sealed class StartupWorld
         _exe = $@"C:\Apps {folder}\BeijingTimeOverlay.exe";
         Files.Add(_exe);
         Log += $", move to {_exe}";
+    }
+
+    public void LoseSettings(string unreadablePath)
+    {
+        Settings = SettingsStore.Load(unreadablePath);
+        SettingsLost = true;
+        Log += ", settings unreadable";
     }
 
     public void RemoveEntry()

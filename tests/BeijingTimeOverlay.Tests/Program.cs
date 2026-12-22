@@ -16,10 +16,6 @@ internal static class Program
             {
                 return RunOnPrivateDesktop();
             }
-            if (args.Contains("--counterexamples"))
-            {
-                return Counterexamples.Run();
-            }
             var liveUi = args.Contains("--desktop-child");
             if (liveUi)
             {

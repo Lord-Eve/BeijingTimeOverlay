@@ -51,10 +51,19 @@ internal static class SettingsStore
     {
         try
         {
-            if (File.Exists(path))
+            if (!File.Exists(path))
             {
-                var json = File.ReadAllText(path);
-                return JsonSerializer.Deserialize<OverlaySettings>(json, JsonOptions) ?? new OverlaySettings();
+                return new OverlaySettings();
+            }
+
+            var settings = JsonSerializer.Deserialize<OverlaySettings>(File.ReadAllText(path), JsonOptions);
+            if (settings is not null)
+            {
+                // A huge number is read as infinity, which JSON cannot store
+                // again. Treat it like a missing offset.
+                settings.RightOffsetDip = FiniteOrNull(settings.RightOffsetDip);
+                settings.BottomOffsetDip = FiniteOrNull(settings.BottomOffsetDip);
+                return settings;
             }
         }
         catch (IOException)
@@ -67,11 +76,16 @@ internal static class SettingsStore
         }
         catch (JsonException)
         {
-            // Treat malformed user settings as a first-run configuration.
+            // Fall back to defaults for malformed user settings.
         }
 
-        return new OverlaySettings();
+        // The file exists, so this is not a first run: do not turn startup on
+        // again for a user who may have turned it off.
+        return new OverlaySettings { StartupConfigured = true };
     }
+
+    private static double? FiniteOrNull(double? value) =>
+        value is double number && double.IsFinite(number) ? number : null;
 
     public static void Save(OverlaySettings settings) => Save(settings, SettingsPath);
 

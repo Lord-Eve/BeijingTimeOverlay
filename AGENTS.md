@@ -10,7 +10,6 @@
 - 不依赖窗口句柄的纯计算放在 `OverlayGeometry.cs`：按 DPI 计算窗口尺寸、字号和行距（`LayoutForDpi`），选择显示器（`SelectDisplay`），在相对边距和绝对坐标之间换算并保证整个窗口可见，以及旧版位置迁移。尺寸始终从 96 DPI 的逻辑常量换算，不要基于已缩放的值再缩放。
 - 回归测试在 `tests/BeijingTimeOverlay.Tests/Program.cs`（控制台程序，无测试框架）。修改 `OverlayGeometry.cs`、字号或排版常量、显示器选择或位置保存逻辑时，同步更新或新增对应断言，并确保测试通过；新的纯计算逻辑优先放进 `OverlayGeometry.cs`，方便在不创建窗口的情况下测试。
 - 属性测试在 `tests/BeijingTimeOverlay.Tests/Properties.cs`，随基础回归和 CI 一起运行：用随机输入（种子固定）或穷举检查“对任何输入都成立”的规则，覆盖位置与缩放、选屏、悬停、诊断日志、时区、开机启动和设置文件。修复这些逻辑的 bug 时，优先补一条属性，并临时撤掉修复确认测试会失败。失败信息会给出 `--seed`，可单独重放；加 `--cases 30000` 和不同的 `--seed` 可扩大搜索，`--properties-only` 只跑属性测试。
-- 已知但尚未修复的反例在 `Counterexamples.cs`，用 `-- --counterexamples` 复现，不参与 CI；修复后把对应场景移进 `Properties.cs`。
 - 大量使用 Win32 互操作（`SetWindowPos`、任务栏 owner、`SetWinEventHook` 等）。改动置顶或窗口生命周期时，注意句柄重建（例如切换鼠标穿透会触发 `RecreateHandle`）和 WinForms 自己对原生 owner 的修改。
 
 ## 构建与验证
