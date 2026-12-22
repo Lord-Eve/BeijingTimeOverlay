@@ -695,17 +695,14 @@ internal sealed class ClockForm : Form
             // guessed DPI or location; the normal clock tick retries later.
             return;
         }
-        var target = OverlayGeometry.SelectDisplay(displays, _settings.MonitorId, _settings.FollowPrimaryScreen);
-        var missingSavedMonitor = !_settings.FollowPrimaryScreen &&
-            !string.Equals(target.Id, _settings.MonitorId, StringComparison.OrdinalIgnoreCase);
+        var placement = OverlayGeometry.Place(displays, _settings.MonitorId, _settings.FollowPrimaryScreen,
+            _settings.RightOffsetDip, _settings.BottomOffsetDip);
 
         _isLoadingPosition = true;
         try
         {
-            UpdateLayout(target.Dpi);
-            Location = OverlayGeometry.PositionFromOffsets(target.Bounds, _layout.ClientSize, target.Dpi,
-                missingSavedMonitor ? 0 : _settings.RightOffsetDip ?? 0,
-                missingSavedMonitor ? 0 : _settings.BottomOffsetDip ?? 0);
+            UpdateLayout(placement.Display.Dpi);
+            Location = placement.Location;
             // Crossing a DPI boundary can synchronously apply Windows' suggested
             // rectangle. Reapply our freshly computed size, not the old size.
             ClientSize = _layout.ClientSize;
@@ -1074,8 +1071,7 @@ internal sealed class ClockForm : Form
 
     private void ToggleStartup()
     {
-        var enabled = !StartupManager.IsEnabled();
-        if (!StartupManager.SetEnabled(enabled))
+        if (!StartupManager.Toggle(_settings))
         {
             MessageBox.Show(
                 this,
@@ -1086,7 +1082,6 @@ internal sealed class ClockForm : Form
             return;
         }
 
-        _settings.StartWithWindows = enabled;
         SaveSettings();
         RefreshMenuChecks();
     }

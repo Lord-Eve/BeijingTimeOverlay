@@ -45,13 +45,15 @@ internal static class SettingsStore
         "BeijingTimeOverlay",
         "settings.json");
 
-    public static OverlaySettings Load()
+    public static OverlaySettings Load() => Load(SettingsPath);
+
+    internal static OverlaySettings Load(string path)
     {
         try
         {
-            if (File.Exists(SettingsPath))
+            if (File.Exists(path))
             {
-                var json = File.ReadAllText(SettingsPath);
+                var json = File.ReadAllText(path);
                 return JsonSerializer.Deserialize<OverlaySettings>(json, JsonOptions) ?? new OverlaySettings();
             }
         }
@@ -71,17 +73,19 @@ internal static class SettingsStore
         return new OverlaySettings();
     }
 
-    public static void Save(OverlaySettings settings)
+    public static void Save(OverlaySettings settings) => Save(settings, SettingsPath);
+
+    internal static void Save(OverlaySettings settings, string path)
     {
         try
         {
-            var directory = Path.GetDirectoryName(SettingsPath)!;
+            var directory = Path.GetDirectoryName(path)!;
             Directory.CreateDirectory(directory);
 
-            var temporaryPath = SettingsPath + ".tmp";
+            var temporaryPath = path + ".tmp";
             var json = JsonSerializer.Serialize(settings, JsonOptions);
             File.WriteAllText(temporaryPath, json);
-            File.Move(temporaryPath, SettingsPath, overwrite: true);
+            File.Move(temporaryPath, path, overwrite: true);
         }
         catch (IOException)
         {

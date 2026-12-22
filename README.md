@@ -66,7 +66,7 @@ Remove-Item Env:BTO_HOVER_DEBUG
 
 ### 发布版本
 
-无需额外测试框架，运行 `dotnet run --project .\tests\BeijingTimeOverlay.Tests -c Release` 可执行缩放、文字排版及显示器位置回归测试。加上 `-- --live-ui` 可在独立非输入桌面执行实际双屏 DPI 与窗口生命周期检查，不改变显示模式或用户设置。
+无需额外测试框架，运行 `dotnet run --project .\tests\BeijingTimeOverlay.Tests -c Release` 可执行缩放、文字排版及显示器位置回归测试。其中的属性测试用大量随机输入检查位置、缩放、悬停和开机启动等规则。加上 `-- --live-ui` 可在独立非输入桌面执行实际双屏 DPI 与窗口生命周期检查，不改变显示模式或用户设置。
 
 更新 `.csproj` 中的版本号和 `CHANGELOG.md` 后，将对应的 `vMAJOR.MINOR.PATCH` tag 推送到 GitHub。GitHub Actions 会校验 tag、项目版本和变更记录，构建 Windows x64 自包含（开启压缩）和依赖框架两种单文件程序，分别生成 ZIP 与 SHA-256 校验文件，验证上传资产后发布 GitHub Release。已发布版本保留为历史快照，不覆盖旧 tag 或旧资产。
 

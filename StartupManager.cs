@@ -32,11 +32,15 @@ internal static class StartupManager
 
     // Turns startup on the first time the program runs, and repoints an existing
     // entry whose program was moved or deleted. Returns whether settings changed.
-    public static bool EnsureRegistered(OverlaySettings settings)
+    public static bool EnsureRegistered(OverlaySettings settings) =>
+        EnsureRegistered(settings, ReadCommand, SetEnabled, File.Exists);
+
+    internal static bool EnsureRegistered(OverlaySettings settings,
+        Func<string?> readCommand, Func<bool, bool> setEnabled, Func<string, bool> fileExists)
     {
-        if (ShouldRegister(settings.StartupConfigured, ReadCommand(), File.Exists))
+        if (ShouldRegister(settings.StartupConfigured, readCommand(), fileExists))
         {
-            if (!SetEnabled(true))
+            if (!setEnabled(true))
             {
                 // Try again on the next launch.
                 return false;
@@ -47,8 +51,23 @@ internal static class StartupManager
             return false;
         }
 
-        settings.StartWithWindows = IsEnabled();
+        settings.StartWithWindows = !string.IsNullOrWhiteSpace(readCommand());
         settings.StartupConfigured = true;
+        return true;
+    }
+
+    // The menu item. Returns whether the change could be written.
+    public static bool Toggle(OverlaySettings settings) => Toggle(settings, ReadCommand, SetEnabled);
+
+    internal static bool Toggle(OverlaySettings settings, Func<string?> readCommand, Func<bool, bool> setEnabled)
+    {
+        var enabled = string.IsNullOrWhiteSpace(readCommand());
+        if (!setEnabled(enabled))
+        {
+            return false;
+        }
+
+        settings.StartWithWindows = enabled;
         return true;
     }
 

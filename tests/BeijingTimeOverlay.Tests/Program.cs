@@ -16,10 +16,21 @@ internal static class Program
             {
                 return RunOnPrivateDesktop();
             }
+            if (args.Contains("--counterexamples"))
+            {
+                return Counterexamples.Run();
+            }
             var liveUi = args.Contains("--desktop-child");
             if (liveUi)
             {
                 TestLiveWindows();
+            }
+
+            if (args.Contains("--properties-only"))
+            {
+                Properties.Run(args);
+                Console.WriteLine($"PASS: {_assertions} assertions; properties only");
+                return 0;
             }
 
             TestLayouts();
@@ -29,6 +40,7 @@ internal static class Program
             TestHoverPointerSampling();
             TestHoverDebugRotation();
             TestStartupRegistration();
+            Properties.Run(args);
 
             Console.WriteLine($"PASS: {_assertions} assertions; live-ui={liveUi}");
             return 0;
@@ -40,7 +52,7 @@ internal static class Program
         }
     }
 
-    private static void Check(bool condition, string description)
+    internal static void Check(bool condition, string description)
     {
         if (!condition)
         {
