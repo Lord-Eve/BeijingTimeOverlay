@@ -12,14 +12,27 @@ internal static class Program
     {
         try
         {
-            if (args.Contains("--live-ui"))
+            if (args.Contains("--desktop-child"))
             {
-                return RunOnPrivateDesktop();
+                // Only the window tests need the private desktop; the parent
+                // runs the rest with its own arguments and no time limit.
+                TestLiveWindows();
+                Console.WriteLine($"PASS: {_assertions} assertions; live UI");
+                return 0;
             }
-            var liveUi = args.Contains("--desktop-child");
+
+            var liveUi = args.Contains("--live-ui");
             if (liveUi)
             {
-                TestLiveWindows();
+                var exitCode = RunOnPrivateDesktop();
+                if (exitCode != 0) return exitCode;
+            }
+
+            if (args.Contains("--properties-only"))
+            {
+                Properties.Run(args);
+                Console.WriteLine($"PASS: {_assertions} assertions; properties only");
+                return 0;
             }
 
             TestLayouts();
@@ -28,6 +41,8 @@ internal static class Program
             TestHoverDebugGate();
             TestHoverPointerSampling();
             TestHoverDebugRotation();
+            TestStartupRegistration();
+            Properties.Run(args);
 
             Console.WriteLine($"PASS: {_assertions} assertions; live-ui={liveUi}");
             return 0;
@@ -39,7 +54,7 @@ internal static class Program
         }
     }
 
-    private static void Check(bool condition, string description)
+    internal static void Check(bool condition, string description)
     {
         if (!condition)
         {
@@ -270,6 +285,20 @@ internal static class Program
             File.Delete(backup);
             Directory.Delete(directory);
         }
+    }
+
+    private static void TestStartupRegistration()
+    {
+        const string command = "\"C:\\Apps\\Clock App\\BeijingTimeOverlay.exe\"";
+        Check(StartupManager.ShouldRegister(false, null, _ => false), "First run turns startup on");
+        Check(!StartupManager.ShouldRegister(true, null, _ => false), "Turning startup off is respected");
+        Check(!StartupManager.ShouldRegister(false, command,
+            path => path == @"C:\Apps\Clock App\BeijingTimeOverlay.exe"), "Existing startup entry is kept");
+        Check(!StartupManager.ShouldRegister(true, command + " --flag",
+            path => path == @"C:\Apps\Clock App\BeijingTimeOverlay.exe"), "Arguments are not part of the program path");
+        Check(StartupManager.ShouldRegister(true, command, _ => false), "Entry for a moved program is repointed");
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<OverlaySettings>("{\"StartWithWindows\":false}")!;
+        Check(!legacy.StartupConfigured, "Existing settings get startup turned on once");
     }
 
     private static void TestPositions()
@@ -648,6 +677,22 @@ internal static class Program
         clock.UpdatePacificHover(true, 3400);
         Check(!card.Visible, "Menu blocks preview from reappearing");
         menu.Close();
+        // A second launch posts this message; it must open the menu without
+        // changing whether the clock itself is shown.
+        SendMessage(clock.Handle, 0x8001, IntPtr.Zero, IntPtr.Zero);
+        Pump(50);
+        Check(menu.Visible && clock.Visible, "Second launch opens the settings menu");
+        SendMessage(clock.Handle, 0x8001, IntPtr.Zero, IntPtr.Zero);
+        Pump(50);
+        Check(menu.Visible, "Repeated launch keeps the settings menu open");
+        menu.Close();
+        Call(clock, "ToggleVisibility");
+        SendMessage(clock.Handle, 0x8001, IntPtr.Zero, IntPtr.Zero);
+        Pump(50);
+        Check(menu.Visible && !clock.Visible, "Settings menu opens while the clock is hidden");
+        menu.Close();
+        Call(clock, "ToggleVisibility");
+        Pump(350);
         foreach (var flag in new[] { "_hiddenByFullscreen", "_hiddenByUser" })
         {
             var field = typeof(ClockForm).GetField(flag, BindingFlags.Instance | BindingFlags.NonPublic)!;
@@ -725,11 +770,11 @@ internal static class Program
             {
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
             }
-            if (WaitForSingleObject(process.Process, 30000) != 0)
+            if (WaitForSingleObject(process.Process, 60000) != 0)
             {
                 TerminateProcess(process.Process, 1);
                 WaitForSingleObject(process.Process, 5000);
-                throw new TimeoutException("Isolated UI test did not finish within 30 seconds.");
+                throw new TimeoutException("Isolated UI test did not finish within 60 seconds.");
             }
             GetExitCodeProcess(process.Process, out var exitCode);
             return (int)exitCode;

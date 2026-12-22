@@ -5,9 +5,11 @@
 ## 项目概况
 
 - Windows 桌面北京时间浮窗，C# WinForms，目标框架 `net8.0-windows`。
-- 主要逻辑在 `ClockForm.cs`（窗口、置顶、全屏检测、托盘菜单），入口在 `Program.cs`，设置读写在 `OverlaySettings.cs`，开机启动在 `StartupManager.cs`。
+- 主要逻辑在 `ClockForm.cs`（窗口、置顶、全屏检测、设置菜单），入口在 `Program.cs`，设置读写在 `OverlaySettings.cs`，开机启动在 `StartupManager.cs`。
+- 程序没有托盘图标。再次运行 exe 时，第二个进程找到已有浮窗窗口，交出前台权限并发送 `OpenSettingsMenuMessage`，由已有进程弹出设置菜单；鼠标穿透或隐藏浮窗时这是唯一的菜单入口，改动窗口标题、窗口生命周期或启动流程时要保证它可用。
 - 不依赖窗口句柄的纯计算放在 `OverlayGeometry.cs`：按 DPI 计算窗口尺寸、字号和行距（`LayoutForDpi`），选择显示器（`SelectDisplay`），在相对边距和绝对坐标之间换算并保证整个窗口可见，以及旧版位置迁移。尺寸始终从 96 DPI 的逻辑常量换算，不要基于已缩放的值再缩放。
 - 回归测试在 `tests/BeijingTimeOverlay.Tests/Program.cs`（控制台程序，无测试框架）。修改 `OverlayGeometry.cs`、字号或排版常量、显示器选择或位置保存逻辑时，同步更新或新增对应断言，并确保测试通过；新的纯计算逻辑优先放进 `OverlayGeometry.cs`，方便在不创建窗口的情况下测试。
+- 属性测试在 `tests/BeijingTimeOverlay.Tests/Properties.cs`，随基础回归和 CI 一起运行：用随机输入（种子固定）或穷举检查“对任何输入都成立”的规则，覆盖位置与缩放、选屏、悬停、诊断日志、时区、开机启动和设置文件。修复这些逻辑的 bug 时，优先补一条属性，并临时撤掉修复确认测试会失败。失败信息会给出 `--seed`，可单独重放；加 `--cases 30000` 和不同的 `--seed` 可扩大搜索，`--properties-only` 只跑属性测试。
 - 大量使用 Win32 互操作（`SetWindowPos`、任务栏 owner、`SetWinEventHook` 等）。改动置顶或窗口生命周期时，注意句柄重建（例如切换鼠标穿透会触发 `RecreateHandle`）和 WinForms 自己对原生 owner 的修改。
 
 ## 构建与验证
@@ -15,7 +17,7 @@
 - Windows：`dotnet build .\北京时间浮窗.csproj -c Release`
 - 非 Windows 环境只能编译、不能运行：`dotnet build 北京时间浮窗.csproj -c Release -p:EnableWindowsTargeting=true -p:TreatWarningsAsErrors=true`
 - 自动化回归项目在 `tests/BeijingTimeOverlay.Tests`：运行 `dotnet run --project .\tests\BeijingTimeOverlay.Tests -c Release` 检查缩放、日期排版和位置计算；加 `-- --live-ui` 可在独立非输入桌面检查当前激活屏幕的 DPI 与窗口生命周期，不改变显示模式或用户设置。
-- 本地部署：`发布到本地.cmd`（调用 `tools/publish-local.ps1`）运行回归测试，把依赖框架的单文件 exe 发布到被 git 忽略的 `发布\`，结束旧进程后启动新版本，并在已开启开机启动时把启动项指向它。改完代码需要让用户用上新版本时运行它，不要手动复制构建产物。
+- 本地部署：`发布到本地.cmd`（调用 `tools/publish-local.ps1`）运行回归测试，把依赖框架的单文件 exe 发布到被 git 忽略的 `发布\`，结束旧进程后启动新版本，并在已开启开机启动时把启动项指向它；程序首次运行时会自行默认开启开机启动。改完代码需要让用户用上新版本时运行它，不要手动复制构建产物。
 - `.cmd` 脚本只写 ASCII 内容、CRLF 换行：中文 Windows 的 cmd 按 GBK 解析脚本，UTF-8 中文会让行解析错位，`chcp 65001` 补救不了。中文路径在运行时由 `%~dp0` 等展开得到；需要中文输出或复杂逻辑时写成带 BOM 的 `.ps1`，再由 ASCII 的 `.cmd` 调用。
 - `dotnet publish` 用 `-p:SelfContained=true|false` 指定是否自包含，不要用 `--self-contained false`：.NET 10 SDK 会忽略其中的 `false`，照样打包运行时。
 - 隔离桌面回归不能代替真实 Win+P 切屏、任务栏点击、全屏游戏/视频或重启登录验收。涉及窗口行为的改动仍需在真实 Windows 桌面上按 README 的"验收重点"手工验证；在汇报时说明哪些场景没有实际验证过。

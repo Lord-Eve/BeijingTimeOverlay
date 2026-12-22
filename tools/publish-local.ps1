@@ -44,7 +44,7 @@ if ($files.Count -ne 1 -or $files[0].Name -ne 'BeijingTimeOverlay.exe') {
 }
 
 Write-Step '替换 发布\BeijingTimeOverlay.exe'
-# 浮窗收到关闭消息只会隐藏到托盘，所以直接结束进程；设置在每次修改时已经保存。
+# 浮窗收到关闭消息只会隐藏，所以直接结束进程；设置在每次修改时已经保存。
 $running = @(Get-Process BeijingTimeOverlay -ErrorAction SilentlyContinue)
 foreach ($process in $running) {
     Write-Host "结束正在运行的浮窗（PID $($process.Id)）"
@@ -64,7 +64,7 @@ Remove-Item $staging -Recurse -Force
 $info = Get-Item $target
 Write-Host ("{0}  {1:N2} MB  版本 {2}" -f $info.FullName, ($info.Length / 1MB), $info.VersionInfo.ProductVersion)
 
-# 只在已经开启开机启动时，把启动项指向刚发布的程序；不替用户开启开机启动。
+# 只在已经开启开机启动时，把启动项指向刚发布的程序；默认开启由程序首次运行时处理。
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $startup = (Get-ItemProperty $runKey -Name BeijingTimeOverlay -ErrorAction SilentlyContinue).BeijingTimeOverlay
 $expectedStartup = "`"$target`""

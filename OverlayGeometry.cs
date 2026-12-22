@@ -10,6 +10,8 @@ internal readonly record struct OverlayLayout(
 
 internal readonly record struct OverlayDisplay(string Id, Rectangle Bounds, int Dpi, bool IsPrimary);
 
+internal readonly record struct OverlayPlacement(OverlayDisplay Display, OverlayLayout Layout, Point Location);
+
 internal static class OverlayGeometry
 {
     public static Size PacificCardSize(int dpi)
@@ -73,6 +75,21 @@ internal static class OverlayGeometry
         }
 
         return displays[0];
+    }
+
+    // Where the clock goes for the current displays and saved position. While
+    // the saved monitor is missing, the clock sits in the fallback display's
+    // corner; the saved offsets are left alone so reconnecting restores them.
+    public static OverlayPlacement Place(IReadOnlyList<OverlayDisplay> displays,
+        string? savedId, bool followPrimary, double? rightDip, double? bottomDip)
+    {
+        var target = SelectDisplay(displays, savedId, followPrimary);
+        var missingSavedMonitor = !followPrimary &&
+            !string.Equals(target.Id, savedId, StringComparison.OrdinalIgnoreCase);
+        var layout = LayoutForDpi(target.Dpi);
+        return new OverlayPlacement(target, layout, PositionFromOffsets(target.Bounds, layout.ClientSize, target.Dpi,
+            missingSavedMonitor ? 0 : rightDip ?? 0,
+            missingSavedMonitor ? 0 : bottomDip ?? 0));
     }
 
     public static Point PositionFromOffsets(
