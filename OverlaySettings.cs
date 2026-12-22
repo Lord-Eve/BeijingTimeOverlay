@@ -45,18 +45,17 @@ internal static class SettingsStore
         "BeijingTimeOverlay",
         "settings.json");
 
-    public static OverlaySettings Load() => Load(SettingsPath);
+    public static OverlaySettings Load() => Load(SettingsPath, File.ReadAllText);
 
-    internal static OverlaySettings Load(string path)
+    internal static OverlaySettings Load(string path) => Load(path, File.ReadAllText);
+
+    internal static OverlaySettings Load(string path, Func<string, string> readAllText)
     {
         try
         {
-            if (!File.Exists(path))
-            {
-                return new OverlaySettings();
-            }
-
-            var settings = JsonSerializer.Deserialize<OverlaySettings>(File.ReadAllText(path), JsonOptions);
+            // Do not ask File.Exists first: it also returns false when access is
+            // denied, which must not look like a first run.
+            var settings = JsonSerializer.Deserialize<OverlaySettings>(readAllText(path), JsonOptions);
             if (settings is not null)
             {
                 // A huge number is read as infinity, which JSON cannot store
@@ -65,6 +64,10 @@ internal static class SettingsStore
                 settings.BottomOffsetDip = FiniteOrNull(settings.BottomOffsetDip);
                 return settings;
             }
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new OverlaySettings();
         }
         catch (IOException)
         {
@@ -79,8 +82,8 @@ internal static class SettingsStore
             // Fall back to defaults for malformed user settings.
         }
 
-        // The file exists, so this is not a first run: do not turn startup on
-        // again for a user who may have turned it off.
+        // Only a missing file means a first run. Otherwise do not turn startup
+        // on again for a user who may have turned it off.
         return new OverlaySettings { StartupConfigured = true };
     }
 

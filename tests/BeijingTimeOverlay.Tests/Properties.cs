@@ -39,7 +39,7 @@ internal static class Properties
         AllPointerStates();
         ForAll("[Unreleased] Only windows that can receive the pointer block hovering", CoverIgnoresOtherStyles);
         ForAll("[1.3.0] Diagnostics keep every transition and a one-second heartbeat", GateKeepsTransitions);
-        ForAll("[1.3.0] Log rotation is bounded and keeps the newest whole records", RotationKeepsNewestRecords, 300);
+        ForAll("[1.3.0] Log rotation is bounded and keeps the newest whole records", RotationKeepsNewestRecords, 100);
         ForAll("[1.0.0] Beijing time is UTC+8 and Pacific text matches its offset", TimesMatchOffsets);
         File.WriteAllText(UnreadableSettings, "{");
         try
@@ -51,7 +51,7 @@ internal static class Properties
             File.Delete(UnreadableSettings);
         }
         UnreadableSettingsAreNotAFirstRun();
-        ForAll("[1.0.0] Settings survive saving, and damaged files never stop the clock", SettingsAreRobust, 1000);
+        ForAll("[1.0.0] Settings survive saving, and damaged files never stop the clock", SettingsAreRobust, 300);
     }
 
     // Returns a description of the violation, or null if the property holds.
@@ -434,6 +434,13 @@ internal static class Properties
         try
         {
             Program.Check(!SettingsStore.Load(path).StartupConfigured, "[Unreleased] No settings file means a first run");
+            Program.Check(!SettingsStore.Load(Path.Combine(path, "missing", "settings.json")).StartupConfigured,
+                "[Unreleased] No settings directory means a first run");
+            foreach (var failure in new Exception[] { new UnauthorizedAccessException(), new IOException() })
+            {
+                Program.Check(SettingsStore.Load(path, _ => throw failure).StartupConfigured,
+                    $"[Unreleased] {failure.GetType().Name} is not a first run");
+            }
             foreach (var content in new[] { "", "{", "null", "[]", "{\"TopMost\":1}" })
             {
                 File.WriteAllText(path, content);

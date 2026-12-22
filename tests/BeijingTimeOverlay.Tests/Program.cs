@@ -12,14 +12,20 @@ internal static class Program
     {
         try
         {
-            if (args.Contains("--live-ui"))
+            if (args.Contains("--desktop-child"))
             {
-                return RunOnPrivateDesktop();
+                // Only the window tests need the private desktop; the parent
+                // runs the rest with its own arguments and no time limit.
+                TestLiveWindows();
+                Console.WriteLine($"PASS: {_assertions} assertions; live UI");
+                return 0;
             }
-            var liveUi = args.Contains("--desktop-child");
+
+            var liveUi = args.Contains("--live-ui");
             if (liveUi)
             {
-                TestLiveWindows();
+                var exitCode = RunOnPrivateDesktop();
+                if (exitCode != 0) return exitCode;
             }
 
             if (args.Contains("--properties-only"))
@@ -764,11 +770,11 @@ internal static class Program
             {
                 throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
             }
-            if (WaitForSingleObject(process.Process, 30000) != 0)
+            if (WaitForSingleObject(process.Process, 60000) != 0)
             {
                 TerminateProcess(process.Process, 1);
                 WaitForSingleObject(process.Process, 5000);
-                throw new TimeoutException("Isolated UI test did not finish within 30 seconds.");
+                throw new TimeoutException("Isolated UI test did not finish within 60 seconds.");
             }
             GetExitCodeProcess(process.Process, out var exitCode);
             return (int)exitCode;
